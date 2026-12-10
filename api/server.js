@@ -99,26 +99,32 @@ async function askGemini(image, prompt, model = GMODEL) {
   return ((data.candidates || [])[0]?.content?.parts || []).map(p => p.text || '').join('');
 }
 
-// OpenRouter free models (no card needed; 50 requests a day). OpenRouter tries the listed models in order.
+// OpenRouter free models (no card needed; 50 requests a day). Tries each free model until one gives a usable answer.
 async function askOpenRouter(image, prompt) {
-  const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST', signal: AbortSignal.timeout(40000),
-    headers: { 'Authorization': `Bearer ${OKEY}`, 'Content-Type': 'application/json', 'HTTP-Referer': ORIGIN, 'X-Title': 'Kotzebue Track Finder' },
-    body: JSON.stringify({
-      models: OMODELS.slice(0, 3),
-      temperature: 0.2, max_tokens: 1200,
-      messages: [{ role: 'user', content: [
-        { type: 'text', text: prompt },
-        { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${image}` } }
-      ] }]
-    })
-  });
-  const raw = await r.text();
-  if (!r.ok) { console.error('OpenRouter error', r.status, raw.replace(/\s+/g, ' ').slice(0, 300)); throw new Error('upstream ' + r.status); }
-  let data; try { data = JSON.parse(raw); } catch (e) { console.error('OpenRouter: not JSON', raw.slice(0, 200)); throw new Error('upstream not json'); }
-  if (data.error) { console.error('OpenRouter error', JSON.stringify(data.error).slice(0, 300)); throw new Error('upstream'); }
-  console.log('openrouter: answered by', data.model);
-  return data.choices?.[0]?.message?.content || '';
+  let last = 'no models';
+  for (const model of OMODELS) {
+    try {
+      const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST', signal: AbortSignal.timeout(30000),
+        headers: { 'Authorization': `Bearer ${OKEY}`, 'Content-Type': 'application/json', 'HTTP-Referer': ORIGIN, 'X-Title': 'Kotzebue Track Finder' },
+        body: JSON.stringify({
+          model, temperature: 0.2, max_tokens: 4000, reasoning: { effort: 'low', exclude: true },
+          messages: [{ role: 'user', content: [
+            { type: 'text', text: prompt },
+            { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${image}` } }
+          ] }]
+        })
+      });
+      const raw = await r.text();
+      if (!r.ok) { last = `${r.status} ${raw.replace(/\s+/g, ' ').slice(0, 200)}`; console.error('OpenRouter error with', model, last); if (r.status === 401) break; continue; }
+      const data = JSON.parse(raw);
+      const text = data.choices?.[0]?.message?.content || '';
+      if (text.includes('{') && text.includes('"name"')) { console.log('openrouter: answered by', data.model || model); return text; }
+      last = `unusable answer (${data.choices?.[0]?.finish_reason || '?'}): ${text.replace(/\s+/g, ' ').slice(0, 120)}`;
+      console.error('OpenRouter', model, last);
+    } catch (e) { last = e.name + ' ' + e.message; console.error('OpenRouter failed with', model, last); }
+  }
+  throw new Error('upstream ' + last);
 }
 
 async function askClaude(image, prompt) {
@@ -168,7 +174,7 @@ http.createServer((req, res) => {
 }).listen(PORT, () => {
   console.log('Track Finder photo server on port', PORT);
   if (OKEY) fetch('https://openrouter.ai/api/v1/key', { headers: { 'Authorization': `Bearer ${OKEY}` } })
-    .then(async r => console.log('openrouter: key check', r.status, (await r.text()).replace(/\s+/g, ' ').slice(0, 200)))
+    .then(async r => console.log('openrouter: key check', r.status === 200 ? 'OK' : 'failed ' + r.status))
     .catch(e => console.error('openrouter: key check failed', e.message));
   else if (GKEY) fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': GKEY } })
     .then(r => r.json())
