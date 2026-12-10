@@ -3,8 +3,8 @@
 // No dependencies: needs Node 18+ (built-in fetch).
 //
 // Environment variables (set in the Render dashboard):
-//   GITHUB_MODELS_TOKEN GitHub token with Models: read (free, rate-limited). Used first if set.
-//   GITHUB_MODEL       optional. Defaults to openai/gpt-4.1-mini, with backups.
+//   OPENROUTER_API_KEY OpenRouter key (free models, 50 photos a day, from openrouter.ai). Used first if set.
+//   OPENROUTER_MODELS  optional, comma-separated free model list to try in order.
 //   GEMINI_API_KEY     Google Gemini key (free plan, from aistudio.google.com). Used first if set.
 //   ANTHROPIC_API_KEY  Anthropic key (paid). Used if no Gemini key is set.
 //   GEMINI_MODEL       optional. Defaults to gemini-3.5-flash (about 2 seconds per photo).
@@ -18,8 +18,8 @@ const http = require('http');
 const PORT = process.env.PORT || 10000;
 const KEY = process.env.ANTHROPIC_API_KEY || '';
 const GKEY = process.env.GEMINI_API_KEY || '';
-const HTOKEN = process.env.GITHUB_MODELS_TOKEN || '';
-const HMODELS = [process.env.GITHUB_MODEL, 'openai/gpt-4.1-mini', 'openai/gpt-4o-mini', 'openai/gpt-4o'].filter((m, i, a) => m && a.indexOf(m) === i);
+const OKEY = process.env.OPENROUTER_API_KEY || '';
+const OMODELS = (process.env.OPENROUTER_MODELS || 'google/gemma-4-31b-it:free,nvidia/nemotron-3.5-super-vl:free,google/gemma-4-26b-a4b-it:free,openrouter/free').split(',').map(x => x.trim()).filter(Boolean);
 const GMODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
 const GBACKUP = process.env.GEMINI_BACKUP_MODEL || 'gemini-3.1-flash-lite';
 const CODE = process.env.APP_CODE || '';
@@ -65,7 +65,7 @@ Reply with JSON only, no other text:
 {"name":"common name","sure":"Pretty sure|Good guess|Rough guess","why":"what in the photo points to it, one sentence","also":"second most likely, or empty","inupiaq":"","about":"two sentences on what the animal is like","doing":"what it was probably doing, from the track, one sentence","age":"how old the track looks and why, one sentence","local":"where and when it is found around Kotzebue, one sentence","safety":"one sentence if there is any safety concern (bear, moose, wolf, thin ice, a fresh kill), else empty","fact":"one interesting fact","next":"one tip to get a surer answer, or empty"}`;
 
   let text;
-  if (HTOKEN) text = await askGitHub(body.image, prompt);
+  if (OKEY) text = await askOpenRouter(body.image, prompt);
   else if (!GKEY) text = await askClaude(body.image, prompt);
   else {
     try { text = await askGemini(body.image, prompt, GMODEL); }
@@ -99,31 +99,26 @@ async function askGemini(image, prompt, model = GMODEL) {
   return ((data.candidates || [])[0]?.content?.parts || []).map(p => p.text || '').join('');
 }
 
-// GitHub Models (free, rate-limited). Tries each model in turn if one is unavailable or busy.
-async function askGitHub(image, prompt) {
-  let last;
-  for (const model of HMODELS) {
-    const r = await fetch('https://models.github.ai/inference/chat/completions', {
-      method: 'POST', signal: AbortSignal.timeout(25000),
-      headers: { 'Authorization': `Bearer ${HTOKEN}`, 'Accept': 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model, temperature: 0.2, max_tokens: 900, response_format: { type: 'json_object' },
-        messages: [{ role: 'user', content: [
-          { type: 'text', text: prompt },
-          { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${image}`, detail: 'high' } }
-        ] }]
-      })
-    });
-    const raw = await r.text();
-    if (r.ok) {
-      try { const data = JSON.parse(raw); console.log('github models: answered by', model); return (data.choices?.[0]?.message?.content) || ''; }
-      catch (e) { console.error('github models: not JSON from', model, r.status, r.headers.get('content-type'), raw.replace(/\s+/g, ' ').slice(0, 300)); last = 'not json'; continue; }
-    }
-    last = `${r.status} ${raw.replace(/\s+/g, ' ').slice(0, 300)}`;
-    console.error('GitHub Models error with', model, last);
-    if (r.status === 401 || r.status === 403) break; // bad token: other models won't help
-  }
-  throw new Error('upstream ' + last);
+// OpenRouter free models (no card needed; 50 requests a day). OpenRouter tries the listed models in order.
+async function askOpenRouter(image, prompt) {
+  const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST', signal: AbortSignal.timeout(40000),
+    headers: { 'Authorization': `Bearer ${OKEY}`, 'Content-Type': 'application/json', 'HTTP-Referer': ORIGIN, 'X-Title': 'Kotzebue Track Finder' },
+    body: JSON.stringify({
+      models: OMODELS.slice(0, 3),
+      temperature: 0.2, max_tokens: 1200,
+      messages: [{ role: 'user', content: [
+        { type: 'text', text: prompt },
+        { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${image}` } }
+      ] }]
+    })
+  });
+  const raw = await r.text();
+  if (!r.ok) { console.error('OpenRouter error', r.status, raw.replace(/\s+/g, ' ').slice(0, 300)); throw new Error('upstream ' + r.status); }
+  let data; try { data = JSON.parse(raw); } catch (e) { console.error('OpenRouter: not JSON', raw.slice(0, 200)); throw new Error('upstream not json'); }
+  if (data.error) { console.error('OpenRouter error', JSON.stringify(data.error).slice(0, 300)); throw new Error('upstream'); }
+  console.log('openrouter: answered by', data.model);
+  return data.choices?.[0]?.message?.content || '';
 }
 
 async function askClaude(image, prompt) {
@@ -147,7 +142,7 @@ async function askClaude(image, prompt) {
 http.createServer((req, res) => {
   if (req.method === 'OPTIONS') return send(res, 204, {});
   if (req.method === 'GET' && (req.url === '/' || req.url === '/health')) {
-    return send(res, 200, { ok: true, ready: !!((HTOKEN || GKEY || KEY) && CODE), using: HTOKEN ? 'github' : GKEY ? 'gemini' : KEY ? 'claude' : 'none' });
+    return send(res, 200, { ok: true, ready: !!((OKEY || GKEY || KEY) && CODE), using: OKEY ? 'openrouter' : GKEY ? 'gemini' : KEY ? 'claude' : 'none' });
   }
   if (req.method !== 'POST' || req.url !== '/api/identify') return send(res, 404, { error: 'not_found' });
 
@@ -161,22 +156,20 @@ http.createServer((req, res) => {
     if (res.writableEnded) return;
     let body;
     try { body = JSON.parse(Buffer.concat(chunks).toString()); } catch { return send(res, 400, { error: 'bad_request' }); }
-    if (!(HTOKEN || GKEY || KEY) || !CODE) return send(res, 503, { error: 'not_set_up' });
+    if (!(OKEY || GKEY || KEY) || !CODE) return send(res, 503, { error: 'not_set_up' });
     if (String(body.code || '').trim().toLowerCase() !== CODE.trim().toLowerCase()) return send(res, 401, { error: 'wrong_code' });
     if (typeof body.image !== 'string' || body.image.length < 100 || !/^[A-Za-z0-9+/=]+$/.test(body.image)) return send(res, 400, { error: 'no_photo' });
     if (limited(ip)) return send(res, 429, { error: 'too_many' });
     const t0 = Date.now();
-    console.log('identify: start, photo', Math.round(body.image.length / 1024), 'KB, using', HTOKEN ? 'github:' + HMODELS[0] : GKEY ? GMODEL : MODEL);
+    console.log('identify: start, photo', Math.round(body.image.length / 1024), 'KB, using', OKEY ? 'openrouter:' + OMODELS[0] : GKEY ? GMODEL : MODEL);
     try { const out = await identify(body); console.log('identify: ok in', Date.now() - t0, 'ms ->', out.name); send(res, 200, out); }
     catch (e) { console.error('identify: failed in', Date.now() - t0, 'ms:', e.name, e.message); send(res, 502, { error: 'failed' }); }
   });
 }).listen(PORT, () => {
   console.log('Track Finder photo server on port', PORT);
-  if (HTOKEN) fetch('https://models.github.ai/catalog/models', { headers: { 'Authorization': `Bearer ${HTOKEN}`, 'Accept': 'application/json' } })
-    .then(async r => { const raw = await r.text(); let d = null; try { d = JSON.parse(raw) } catch (e) {}
-      if (!r.ok || !Array.isArray(d)) return console.error('github models: catalog check failed', r.status, r.headers.get('content-type'), raw.replace(/\s+/g, ' ').slice(0, 200));
-      console.log('github models: token OK; vision models:', d.filter(m => (m.supported_input_modalities || []).includes('image')).map(m => m.id).join(', ')); })
-    .catch(e => console.error('github models: catalog check failed', e.message));
+  if (OKEY) fetch('https://openrouter.ai/api/v1/key', { headers: { 'Authorization': `Bearer ${OKEY}` } })
+    .then(async r => console.log('openrouter: key check', r.status, (await r.text()).replace(/\s+/g, ' ').slice(0, 200)))
+    .catch(e => console.error('openrouter: key check failed', e.message));
   else if (GKEY) fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': GKEY } })
     .then(r => r.json())
     .then(d => console.log('gemini models:', (d.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace('models/', '')).join(', ') || JSON.stringify(d).slice(0, 300)))
