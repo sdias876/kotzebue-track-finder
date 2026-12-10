@@ -3,6 +3,8 @@
 // No dependencies: needs Node 18+ (built-in fetch).
 //
 // Environment variables (set in the Render dashboard):
+//   GITHUB_MODELS_TOKEN GitHub token with Models: read (free, rate-limited). Used first if set.
+//   GITHUB_MODEL       optional. Defaults to openai/gpt-4.1-mini, with backups.
 //   GEMINI_API_KEY     Google Gemini key (free plan, from aistudio.google.com). Used first if set.
 //   ANTHROPIC_API_KEY  Anthropic key (paid). Used if no Gemini key is set.
 //   GEMINI_MODEL       optional. Defaults to gemini-3.5-flash (about 2 seconds per photo).
@@ -16,6 +18,8 @@ const http = require('http');
 const PORT = process.env.PORT || 10000;
 const KEY = process.env.ANTHROPIC_API_KEY || '';
 const GKEY = process.env.GEMINI_API_KEY || '';
+const HTOKEN = process.env.GITHUB_MODELS_TOKEN || '';
+const HMODELS = [process.env.GITHUB_MODEL, 'openai/gpt-4.1-mini', 'openai/gpt-4o-mini', 'openai/gpt-4o'].filter((m, i, a) => m && a.indexOf(m) === i);
 const GMODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
 const GBACKUP = process.env.GEMINI_BACKUP_MODEL || 'gemini-3.1-flash-lite';
 const CODE = process.env.APP_CODE || '';
@@ -61,7 +65,8 @@ Reply with JSON only, no other text:
 {"name":"common name","sure":"Pretty sure|Good guess|Rough guess","why":"what in the photo points to it, one sentence","also":"second most likely, or empty","inupiaq":"","about":"two sentences on what the animal is like","doing":"what it was probably doing, from the track, one sentence","age":"how old the track looks and why, one sentence","local":"where and when it is found around Kotzebue, one sentence","safety":"one sentence if there is any safety concern (bear, moose, wolf, thin ice, a fresh kill), else empty","fact":"one interesting fact","next":"one tip to get a surer answer, or empty"}`;
 
   let text;
-  if (!GKEY) text = await askClaude(body.image, prompt);
+  if (HTOKEN) text = await askGitHub(body.image, prompt);
+  else if (!GKEY) text = await askClaude(body.image, prompt);
   else {
     try { text = await askGemini(body.image, prompt, GMODEL); }
     catch (e) { console.warn('main model failed, trying backup', GBACKUP); text = await askGemini(body.image, prompt, GBACKUP); }
@@ -94,6 +99,33 @@ async function askGemini(image, prompt, model = GMODEL) {
   return ((data.candidates || [])[0]?.content?.parts || []).map(p => p.text || '').join('');
 }
 
+// GitHub Models (free, rate-limited). Tries each model in turn if one is unavailable or busy.
+async function askGitHub(image, prompt) {
+  let last;
+  for (const model of HMODELS) {
+    const r = await fetch('https://models.github.ai/inference/chat/completions', {
+      method: 'POST', signal: AbortSignal.timeout(25000),
+      headers: { 'Authorization': `Bearer ${HTOKEN}`, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model, temperature: 0.2, max_tokens: 900, response_format: { type: 'json_object' },
+        messages: [{ role: 'user', content: [
+          { type: 'text', text: prompt },
+          { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${image}`, detail: 'high' } }
+        ] }]
+      })
+    });
+    if (r.ok) {
+      const data = await r.json();
+      console.log('github models: answered by', model);
+      return (data.choices?.[0]?.message?.content) || '';
+    }
+    last = `${r.status} ${(await r.text()).replace(/\s+/g, ' ').slice(0, 300)}`;
+    console.error('GitHub Models error with', model, last);
+    if (r.status === 401 || r.status === 403) break; // bad token: other models won't help
+  }
+  throw new Error('upstream ' + last);
+}
+
 async function askClaude(image, prompt) {
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST', signal: AbortSignal.timeout(45000),
@@ -115,7 +147,7 @@ async function askClaude(image, prompt) {
 http.createServer((req, res) => {
   if (req.method === 'OPTIONS') return send(res, 204, {});
   if (req.method === 'GET' && (req.url === '/' || req.url === '/health')) {
-    return send(res, 200, { ok: true, ready: !!((GKEY || KEY) && CODE), using: GKEY ? 'gemini' : KEY ? 'claude' : 'none' });
+    return send(res, 200, { ok: true, ready: !!((HTOKEN || GKEY || KEY) && CODE), using: HTOKEN ? 'github' : GKEY ? 'gemini' : KEY ? 'claude' : 'none' });
   }
   if (req.method !== 'POST' || req.url !== '/api/identify') return send(res, 404, { error: 'not_found' });
 
@@ -129,18 +161,23 @@ http.createServer((req, res) => {
     if (res.writableEnded) return;
     let body;
     try { body = JSON.parse(Buffer.concat(chunks).toString()); } catch { return send(res, 400, { error: 'bad_request' }); }
-    if (!(GKEY || KEY) || !CODE) return send(res, 503, { error: 'not_set_up' });
+    if (!(HTOKEN || GKEY || KEY) || !CODE) return send(res, 503, { error: 'not_set_up' });
     if (String(body.code || '').trim().toLowerCase() !== CODE.trim().toLowerCase()) return send(res, 401, { error: 'wrong_code' });
     if (typeof body.image !== 'string' || body.image.length < 100 || !/^[A-Za-z0-9+/=]+$/.test(body.image)) return send(res, 400, { error: 'no_photo' });
     if (limited(ip)) return send(res, 429, { error: 'too_many' });
     const t0 = Date.now();
-    console.log('identify: start, photo', Math.round(body.image.length / 1024), 'KB, using', GKEY ? GMODEL : MODEL);
+    console.log('identify: start, photo', Math.round(body.image.length / 1024), 'KB, using', HTOKEN ? 'github:' + HMODELS[0] : GKEY ? GMODEL : MODEL);
     try { const out = await identify(body); console.log('identify: ok in', Date.now() - t0, 'ms ->', out.name); send(res, 200, out); }
     catch (e) { console.error('identify: failed in', Date.now() - t0, 'ms:', e.name, e.message); send(res, 502, { error: 'failed' }); }
   });
 }).listen(PORT, () => {
   console.log('Track Finder photo server on port', PORT);
-  if (GKEY) fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': GKEY } })
+  if (HTOKEN) fetch('https://models.github.ai/catalog/models', { headers: { 'Authorization': `Bearer ${HTOKEN}`, 'Accept': 'application/vnd.github+json' } })
+    .then(async r => { const d = await r.json().catch(() => null);
+      if (!r.ok || !Array.isArray(d)) return console.error('github models: catalog check failed', r.status, JSON.stringify(d).slice(0, 200));
+      console.log('github models: token OK; vision models:', d.filter(m => (m.supported_input_modalities || []).includes('image')).map(m => m.id).join(', ')); })
+    .catch(e => console.error('github models: catalog check failed', e.message));
+  else if (GKEY) fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': GKEY } })
     .then(r => r.json())
     .then(d => console.log('gemini models:', (d.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace('models/', '')).join(', ') || JSON.stringify(d).slice(0, 300)))
     .catch(e => console.error('gemini models: failed', e.message));

@@ -14,12 +14,14 @@ A phone web app (installable to the home screen, works offline) for identifying 
 |---|---|---|
 | App (`index.html`, `sw.js`, icons, manifest) | Render static site `kotzebue-track-finder` in the savio.a.dias@gmail.com Render workspace | Auto-deploys on push to `main` |
 | Photo server (`api/server.js`, no dependencies, Node 18+) | Render web service `kotzebue-track-finder-api`, same workspace, free plan | Start command `node api/server.js`. Free plan sleeps after ~15 min idle; the app pings `/health` to keep it awake while open |
-| Photo identification | Google Gemini free plan, key from aistudio.google.com (savio.a.dias@gmail.com) | Model `gemini-3.5-flash` (about 2–3 s per photo), backup `gemini-3.1-flash-lite`. Free plan: Google may use photos to improve its products |
+| Photo identification | GitHub Models free tier, using a fine-grained GitHub token with Models: read (`GITHUB_MODELS_TOKEN`) | Model `openai/gpt-4.1-mini`, backups `openai/gpt-4o-mini`, `openai/gpt-4o`. Rate-limited per day. Gemini was used first but Google suspended Gemini access on the savio.a.dias@gmail.com account in Dec 2026 |
 
 Old copies of both services also exist in a separate savio.dias@live.com Render account. They are outdated and can be deleted.
 
 ## Photo server environment variables (set in Render, never in code)
-- `GEMINI_API_KEY`: Google Gemini key (used first if set)
+- `GITHUB_MODELS_TOKEN`: GitHub token with Models: read (used first if set). Tokens expire: renew it before the expiry date
+- `GITHUB_MODEL`: optional model override
+- `GEMINI_API_KEY`: Google Gemini key (used if no GitHub token)
 - `ANTHROPIC_API_KEY`: optional, paid alternative if no Gemini key
 - `APP_CODE`: access code the app asks for once per phone
 - `ALLOWED_ORIGIN`: the app's address (CORS), currently https://kotzebue-track-finder-5frq.onrender.com
