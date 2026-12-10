@@ -105,7 +105,7 @@ async function askGitHub(image, prompt) {
   for (const model of HMODELS) {
     const r = await fetch('https://models.github.ai/inference/chat/completions', {
       method: 'POST', signal: AbortSignal.timeout(25000),
-      headers: { 'Authorization': `Bearer ${HTOKEN}`, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'content-type': 'application/json' },
+      headers: { 'Authorization': `Bearer ${HTOKEN}`, 'Accept': 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model, temperature: 0.2, max_tokens: 900, response_format: { type: 'json_object' },
         messages: [{ role: 'user', content: [
@@ -114,12 +114,12 @@ async function askGitHub(image, prompt) {
         ] }]
       })
     });
+    const raw = await r.text();
     if (r.ok) {
-      const data = await r.json();
-      console.log('github models: answered by', model);
-      return (data.choices?.[0]?.message?.content) || '';
+      try { const data = JSON.parse(raw); console.log('github models: answered by', model); return (data.choices?.[0]?.message?.content) || ''; }
+      catch (e) { console.error('github models: not JSON from', model, r.status, r.headers.get('content-type'), raw.replace(/\s+/g, ' ').slice(0, 300)); last = 'not json'; continue; }
     }
-    last = `${r.status} ${(await r.text()).replace(/\s+/g, ' ').slice(0, 300)}`;
+    last = `${r.status} ${raw.replace(/\s+/g, ' ').slice(0, 300)}`;
     console.error('GitHub Models error with', model, last);
     if (r.status === 401 || r.status === 403) break; // bad token: other models won't help
   }
@@ -172,9 +172,9 @@ http.createServer((req, res) => {
   });
 }).listen(PORT, () => {
   console.log('Track Finder photo server on port', PORT);
-  if (HTOKEN) fetch('https://models.github.ai/catalog/models', { headers: { 'Authorization': `Bearer ${HTOKEN}`, 'Accept': 'application/vnd.github+json' } })
-    .then(async r => { const d = await r.json().catch(() => null);
-      if (!r.ok || !Array.isArray(d)) return console.error('github models: catalog check failed', r.status, JSON.stringify(d).slice(0, 200));
+  if (HTOKEN) fetch('https://models.github.ai/catalog/models', { headers: { 'Authorization': `Bearer ${HTOKEN}`, 'Accept': 'application/json' } })
+    .then(async r => { const raw = await r.text(); let d = null; try { d = JSON.parse(raw) } catch (e) {}
+      if (!r.ok || !Array.isArray(d)) return console.error('github models: catalog check failed', r.status, r.headers.get('content-type'), raw.replace(/\s+/g, ' ').slice(0, 200));
       console.log('github models: token OK; vision models:', d.filter(m => (m.supported_input_modalities || []).includes('image')).map(m => m.id).join(', ')); })
     .catch(e => console.error('github models: catalog check failed', e.message));
   else if (GKEY) fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': GKEY } })
