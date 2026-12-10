@@ -149,6 +149,19 @@ input[type=range]{width:100%;height:44px;accent-color:var(--blaze)}
 .filebtn{position:relative;cursor:pointer}.filebtn input{position:absolute;opacity:0;width:1px;height:1px}
 a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none}
 .linkb{background:none;border:0;color:var(--deep);font:600 15px Inter,sans-serif;text-decoration:underline;cursor:pointer;min-height:44px}
+.tool.wide{grid-column:1/-1}
+.prog{height:10px;border-radius:9px;background:var(--chip);overflow:hidden;margin-top:8px}.prog i{display:block;height:100%;width:0;background:var(--blaze);transition:width .3s}
+.bar2{height:8px;border-radius:8px;background:var(--chip);overflow:hidden;margin-top:6px}.bar2 i{display:block;height:100%;background:var(--deep)}
+.hintrow{grid-template-columns:46px minmax(0,1fr)!important;align-items:center}.hintrow b{font-size:16px;color:var(--ink)}
+.micbig{display:grid;place-items:center;width:132px;height:132px;margin:26px auto 10px;border-radius:50%;border:0;background:var(--blaze);color:#fff;cursor:pointer;box-shadow:0 0 0 10px light-dark(#e2561d22,#e2561d33)}
+.micbig svg{width:56px;height:56px}.micbig.live{background:var(--deep)}
+@media (prefers-reduced-motion:no-preference){.micbig.live{animation:pl 1.2s ease-in-out infinite}@keyframes pl{50%{box-shadow:0 0 0 22px light-dark(#1d4a3e22,#86c9b233)}}}
+.btn svg{width:20px;height:20px;vertical-align:-4px;margin-right:4px}
+.speakb{display:inline-flex;align-items:center;gap:6px;margin-top:12px;min-height:40px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--chip);color:var(--ink);font:600 14px Inter,sans-serif;cursor:pointer}
+.speakb svg{width:18px;height:18px}
+.wxbar{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:16px;background:var(--chip);margin:0 0 14px;font-size:14px}
+.wxbar>svg{width:22px;height:22px;flex:none;color:var(--deep);margin-top:2px}.wxbar div{flex:1}.wxbar span{color:var(--soft)}
+.wxbar button{min-height:36px;padding:4px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 13px Inter,sans-serif;cursor:pointer}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:no-preference){.screen{animation:in .22s ease}@keyframes in{from{opacity:0}}}
 </style>
@@ -295,6 +308,7 @@ const FI={why:SI('<circle cx="12" cy="12" r="3"/><path d="M2 12s4-7 10-7 10 7 10
 book:SI('<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5"/>'),ruler:SI('<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>'),
  size:SI('<path d="M3 12h18M6 9l-3 3 3 3M18 9l3 3-3 3"/>'),cal:SI('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'),
  save:SI('<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/>'),restore:SI('<path d="M12 21V9M7 14l5-5 5 5"/><path d="M4 7V4h16v3"/>'),
+ speak:SI('<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>'),mic:SI('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),chip:SI('<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>'),
  warn:SI('<path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17v.5"/>')};
 const API='https://kotzebue-track-finder-api-bm27.onrender.com';
 let a={},flow=[],step=0,photoBlob=null,thumb='',photoURL='',res=[],view='home',pendingId=null;
@@ -304,7 +318,7 @@ const pathFor=()=>['kind',...(a.kind==='paw'?['toes']:a.kind==='bird'?['foot']:[
 const warm=()=>{if(online())fetch(API+'/health',{cache:'no-store'}).catch(()=>{})};
 const getCode=()=>{try{return localStorage.getItem('ktf-code')||''}catch(e){return ''}};
 const setCode=c=>{try{c?localStorage.setItem('ktf-code',c):localStorage.removeItem('ktf-code')}catch(e){}};
-function clearPhoto(){photoBlob=null;thumb='';photoURL='';pendingId=null}
+function clearPhoto(){photoBlob=null;thumb='';photoURL='';pendingId=null;hint=null}
 function show(html){app.innerHTML=`<section class="screen">${html}</section>`;window.scrollTo(0,0)}
 
 // ---------- home ----------
@@ -312,10 +326,10 @@ function home(){
   view='home';const on=online();
   const pic=photoURL?`<img src="${photoURL}" alt="Your track photo"><span class="retake">Retake</span>`:
     `<span class="vf"></span><span class="in"><span class="shutter">${FI.cam}</span>Tap to photograph the track<small>From straight above, with your glove beside the print</small></span>`;
-  let btns;
-  if(!photoURL)btns=`<button class="btn alt" type="button" id="taps">No photo? Answer a few taps</button>`;
-  else if(on)btns=`<button class="btn" type="button" id="idNow">Identify this track</button><button class="btn alt" type="button" id="taps">Answer taps instead</button>`;
-  else btns=`<button class="btn" type="button" id="taps">Answer a few taps</button><button class="btn alt" type="button" id="later">Save photo, check later</button>`;
+  let btns;const ai=aiReady(),vb=SR?`<button class="btn alt" type="button" id="voice">${FI.mic} Speak instead</button>`:'';
+  if(!photoURL)btns=`<button class="btn alt" type="button" id="taps">No photo? Answer a few taps</button>${vb}`;
+  else if(on)btns=`<button class="btn" type="button" id="idNow">Identify this track</button>${ai?'<button class="btn alt" type="button" id="hintb">Quick offline hint</button>':''}<button class="btn alt" type="button" id="taps">Answer taps instead</button>${vb}`;
+  else btns=`${ai?'<button class="btn" type="button" id="hintb">Offline photo hint</button>':''}<button class="btn ${ai?'alt':''}" type="button" id="taps">Answer a few taps</button><button class="btn alt" type="button" id="later">Save photo, check later</button>${vb}`;
   show(`<h2>Found some tracks?</h2>
     <div class="status ${on?'on':''}"><i></i>${on?'Signal: photo check ready':'No signal: tap mode works offline'}</div>
     <label class="photo">${pic}<input type="file" id="photo" accept="image/*" capture="environment"></label>
@@ -325,11 +339,15 @@ function home(){
       <button type="button" class="tool" id="quizb"><span class="ic">${FI.fact}</span><span><b>Track quiz</b><small>10 quick questions</small></span></button>
       <button type="button" class="tool" id="ruler"><span class="ic">${FI.ruler}</span><span><b>Ruler</b><small>Measure on your screen</small></span></button>
       <button type="button" class="tool" id="ageb"><span class="ic">${FI.age}</span><span><b>Track age</b><small>How fresh is it?</small></span></button>
-      <button type="button" class="tool" id="mapb2"><span class="ic">${FI.local}</span><span><b>Map of finds</b><small>Where you found tracks</small></span></button></div>`);
+      <button type="button" class="tool" id="mapb2"><span class="ic">${FI.local}</span><span><b>Map of finds</b><small>Where you found tracks</small></span></button>
+      <button type="button" class="tool wide" id="aib"><span class="ic">${FI.chip}</span><span><b>Offline AI and voice</b><small>${aiReady()?'Offline photo hints ready':'Set up photo hints that work with no signal'}</small></span></button></div>`);
   $('#photo').addEventListener('change',onPhoto);
   $('#guide').addEventListener('click',()=>guide());$('#ruler').addEventListener('click',ruler);$('#pats').addEventListener('click',patterns);$('#ageb').addEventListener('click',ageTool);$('#mapb2').addEventListener('click',showMap);$('#quizb').addEventListener('click',()=>quiz(true));
   $('#taps').addEventListener('click',()=>{a={};step=0;ask()});
   const idn=$('#idNow');if(idn)idn.addEventListener('click',()=>photoId(photoBlob,''));
+  const hb=$('#hintb');if(hb)hb.addEventListener('click',hintScreen);
+  const vc=$('#voice');if(vc)vc.addEventListener('click',voiceScreen);
+  $('#aib').addEventListener('click',aiSetup);
   const lt=$('#later');if(lt)lt.addEventListener('click',saveForLater);
 }
 addEventListener('online',()=>{warm();if(view==='home')home()});
@@ -339,7 +357,7 @@ addEventListener('offline',()=>{if(view==='home')home()});
 function shrink(img,max){const r=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*r);c.height=Math.round(img.naturalHeight*r);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c}
 function onPhoto(e){
   const f=e.target.files&&e.target.files[0];if(!f)return;
-  clearPhoto();photoURL=URL.createObjectURL(f);const img=new Image();
+  clearPhoto();photoURL=URL.createObjectURL(f);getWeather();const img=new Image();
   img.onload=()=>{try{shrink(img,1024).toBlob(b=>{photoBlob=b||f;home()},'image/jpeg',.82);thumb=shrink(img,160).toDataURL('image/jpeg',.6)}catch(err){photoBlob=f;home()}};
   img.onerror=()=>{photoBlob=f;home()};
   img.src=photoURL;warm();getFix();
@@ -380,7 +398,7 @@ async function photoId(blob,answers,fromLog){
   const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),90000);
   try{
     const r=await fetch(API+'/api/identify',{method:'POST',headers:{'Content-Type':'application/json'},signal:ctl.signal,
-      body:JSON.stringify({code:getCode(),image:await toB64(blob),answers,month:new Date().getMonth()})});
+      body:JSON.stringify({code:getCode(),image:await toB64(blob),answers:(answers||'')+wxAnswer(await getWeather()),month:new Date().getMonth()})});
     const j=await r.json().catch(()=>({}));
     if(r.status===401){setCode('');return askCode(()=>photoId(blob,answers,fromLog),true)}
     if(r.status===503)return failed('Photo checking isn\'t switched on yet.',blob,fromLog);
@@ -413,7 +431,8 @@ function detail(d,o={}){
     ${o.img?`<img class="hero" src="${esc(o.img)}" alt="">`:''}
     <div class="card big"><div class="lbl">${o.guide?'Field guide':o.saved?esc(fmt(o.saved)):o.photo?'Identified from your photo':'Best match from your answers'}</div>
       <h3>${esc(d.name)}</h3>${d.inupiaq?`<em>${esc(d.inupiaq)}</em>`:''}
-      ${d.sure?`<div class="meter"><span>${[1,2,3].map(i=>`<i class="${i<=lv?'on':''}"></i>`).join('')}</span>${esc(d.sure)}</div>`:''}</div>
+      ${d.sure?`<div class="meter"><span>${[1,2,3].map(i=>`<i class="${i<=lv?'on':''}"></i>`).join('')}</span>${esc(d.sure)}</div>`:''}
+      ${'speechSynthesis' in window?`<button type="button" class="speakb" id="spk">${FI.speak} Read aloud</button>`:''}</div>
     ${o.top||''}
     ${facts?`<div class="card facts">${facts}</div>`:''}
     <div id="more"></div>
@@ -427,6 +446,9 @@ function detail(d,o={}){
     if(o.fromLog)finishPending(o.fromLog,d);else addEntry({sp:d.name,c:d.sure||'',info:d},photoBlob);
     sv.disabled=true;sv.textContent='Saved ✓';$('#msg').textContent=`Saved ${d.name} to your log.`});
   $('#next').addEventListener('click',()=>{if(o.back&&!o.saved)return o.back();if(o.saved&&o.back)return o.back();if(o.guide)return guide();if(o.saved)return showLog();clearPhoto();home()});
+  const said=[d.safety?'Be careful. '+d.safety:'',d.name+(d.sure?', '+d.sure:'')+'.',d.why,d.size?'Print size: '+d.size:'',d.doing,d.age].filter(Boolean).join(' ');
+  const sk=$('#spk');if(sk)sk.addEventListener('click',()=>speak(said));
+  if(!o.saved&&!o.guide)speak(said,true);
   if(o.onExtra)o.onExtra();
 }
 
@@ -456,6 +478,7 @@ function score(sp,m){
   if(a.pat){s+=PATMAP[a.pat].some(p=>sp.pat.includes(p))?3:-2}
   if(a.hab){s+=HABMAP[a.hab].some(h=>sp.hab.includes(h))?1.5:-0.5}
   const v=sp.mo[m];s+=v===2?1:v===0?-4:0;
+  s+=hintBonus(sp);
   return {sp,s};
 }
 const answerText=()=>Object.entries(a).filter(([,v])=>v).map(([k,v])=>`${k}: ${v}`).join(', ');
@@ -876,7 +899,7 @@ const AGEQ=[
  ['wind','How windy has it been?',[['calm','Calm'],['breezy','Breezy'],['strong','Strong wind']]],
  ['temp','Temperature lately?',[['cold','Below 0°F'],['cool','0 to 20°F'],['mild','20 to 32°F'],['thaw','Above freezing']]]
 ];
-let ageA={};
+let ageA={},ageWx=null,ageWxTried=false;
 function ageEstimate(a){
   if(!a.look)return null;const why=[];let head,fresh=false;
   if(a.look==='crisp'){fresh=true;head=a.wind==='strong'?'Very fresh: probably less than an hour old':'Fresh: probably less than a few hours old';
@@ -896,15 +919,185 @@ function ageEstimate(a){
 }
 function ageTool(){
   view='age';const r=ageEstimate(ageA);
-  show(`<h2>How old is the track?</h2><p class="sub">Answer what you can. The estimate updates as you tap.</p>
+  if(!ageWxTried){ageWxTried=true;getWeather().then(wx=>{if(!wx)return;ageWx=wx;['snow','wind','temp'].forEach(k=>{if(!ageA[k])ageA[k]=wx[k]});if(view==='age'){const y=scrollY;ageTool();scrollTo(0,y)}})}
+  show(`<h2>How old is the track?</h2><p class="sub">Tap how the track edges look.${ageWx?' Weather is filled in for you.':' Answer what you can.'}</p>
+    ${ageWx?`<div class="wxbar">${FI.age}<div><b>Weather for ${esc(ageWx.place)}</b>, checked ${agoTxt(ageWx.t)}<br><span>${esc(ageWx.text)}</span></div>${online()?'<button type="button" id="wxr">Refresh</button>':''}</div>`:''}
     ${r?`<div class="card big agecard"><div class="lbl">Estimate</div><h3 style="font-size:30px">${esc(r.head)}</h3>
       <ul>${r.why.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>${r.fresh?'<div class="warn" style="margin:10px 0 0">'+FI.warn+'<div><b>Fresh tracks</b> mean the animal may be close. Keep your distance from bear, moose and wolf tracks.</div></div>':''}</div>`
       :`<div class="card big agecard"><div class="lbl">Estimate</div><p style="margin:6px 0 0">Start with what the edges of the print look like.</p></div>`}
     ${AGEQ.map(([k,q,opts])=>`<p class="section">${q}</p><div class="chips big">${opts.map(([v,l])=>`<button type="button" data-k="${k}" data-v="${v}" class="${ageA[k]===v?'on':''}">${l}</button>`).join('')}</div>`).join('')}
     <div class="dock"><div class="bar"><button class="btn alt" type="button" id="clr">Clear</button><button class="btn" type="button" id="home">Done</button></div></div>`);
   app.querySelectorAll('[data-k]').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.k;ageA[k]=ageA[k]===b.dataset.v?undefined:b.dataset.v;const y=scrollY;ageTool();scrollTo(0,y)}));
-  $('#clr').addEventListener('click',()=>{ageA={};ageTool()});$('#home').addEventListener('click',home);
+  $('#clr').addEventListener('click',()=>{ageA={};ageWxTried=false;ageTool()});$('#home').addEventListener('click',()=>{ageWxTried=false;home()});
+  const wr=$('#wxr');if(wr)wr.addEventListener('click',async()=>{wr.textContent='Checking…';const wx=await getWeather(true);if(wx){ageWx=wx;['snow','wind','temp'].forEach(k=>ageA[k]=wx[k])}ageTool()});
 }
+
+// ---------- 1. offline photo hints: a small AI model that runs on the phone (CLIP, via Transformers.js) ----------
+const AI_LIB='https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2';
+const AI_MODEL='Xenova/clip-vit-base-patch32';
+const FAM=[['canine','dog, wolf or fox paw prints with four toes and claws'],['cat','round cat paw prints with no claw marks'],['weasel','small weasel, mink or otter tracks in pairs'],['hare','rabbit or hare tracks in groups of four'],
+ ['bear','large bear footprints with five toes'],['hoof','split hoof prints of a caribou, moose or muskox'],['bird','bird footprints with three thin toes'],['web','webbed duck, goose or gull footprints'],['none','plain snow or ground with no animal tracks']];
+const FAMOF=n=>{const t=(TR[n]||{}).t;return {canid:'canine',felid:'cat',must:'weasel',hare:'hare',bear:'bear',hoof:'hoof',bird:'bird',zygo:'bird',web:'web',vole:'weasel',muskrat:'weasel',porc:'bear',beaver:'bear'}[t]||'canine'};
+let aiPipe=null,aiLoading=null,hint=null;
+const aiReady=()=>pref('ktf-ai','')==='ready';
+async function aiLoad(progress){
+  if(aiPipe)return aiPipe;if(aiLoading)return aiLoading;
+  aiLoading=(async()=>{
+    const T=await import(AI_LIB);T.env.allowLocalModels=false;
+    const files={};
+    const p=await T.pipeline('zero-shot-image-classification',AI_MODEL,{dtype:'q8',device:'wasm',
+      progress_callback:x=>{if(x.status==='progress'&&x.total){files[x.file]=[x.loaded,x.total];if(progress){let l=0,t=0;for(const[a,b]of Object.values(files)){l+=a;t+=b}progress(l,t)}}}});
+    aiPipe=p;return p})();
+  try{return await aiLoading}catch(e){aiLoading=null;throw e}
+}
+async function aiClassify(blob){
+  const p=await aiLoad();const url=URL.createObjectURL(blob);
+  try{
+    const fam=await p(url,FAM.map(f=>f[1]),{hypothesis_template:'a photo of {}'});
+    const famP={};fam.forEach(r=>{const f=FAM.find(x=>x[1]===r.label);if(f)famP[f[0]]=r.score});
+    const cands=SP.filter(s=>TR[s.n]);
+    const spr=await p(url,cands.map(s=>`${s.n.split(' (')[0].toLowerCase()} tracks`),{hypothesis_template:'a photo of {} in the snow'});
+    const m=new Date().getMonth();
+    const list=spr.map(r=>{const sp=cands.find(s=>`${s.n.split(' (')[0].toLowerCase()} tracks`===r.label);
+      const season=sp.mo[m]===0?.35:sp.mo[m]===1?.8:1;return {sp,p:(r.score*.6+(famP[FAMOF(sp.n)]||0)*.4)*season}}).filter(x=>x.sp);
+    const tot=list.reduce((t,x)=>t+x.p,0)||1;list.forEach(x=>x.p/=tot);list.sort((x,y)=>y.p-x.p);
+    const topFam=Object.entries(famP).sort((x,y)=>y[1]-x[1])[0];
+    return {list,fam:topFam,none:(famP.none||0)};
+  }finally{URL.revokeObjectURL(url)}
+}
+function aiSetup(){
+  view='aisetup';const ready=aiReady();
+  show(`<h2>Offline photo hints</h2><p class="sub">A small AI model that runs on your phone, so you get a photo hint with no signal. It's less accurate than the online check, so confirm with a few taps.</p>
+    <div class="card facts">
+      <div class="fact"><span class="ic">${FI.save}</span><div><b>${ready?'Ready on this phone':'One-time download, about 150 MB'}</b>
+        <p>${ready?'Works with no signal. You can remove it to free up space.':'Use Wi-Fi. It stays on your phone after that.'}</p>
+        <div class="prog" id="pg" hidden><i id="pgb"></i></div><p class="sub" id="pgt" style="margin:6px 0 0"></p>
+        <button class="btn ${ready?'alt':''} mini" type="button" id="dl">${ready?'Test it':'Download now'}</button>
+        ${ready?'<button class="btn alt mini" type="button" id="rm">Remove</button>':''}</div></div>
+      <div class="fact"><span class="ic">${FI.speak}</span><div><b>Read answers aloud</b><p>Reads each answer out loud, handy with gloves on.</p>
+        <div class="seg" style="margin:8px 0 0"><button type="button" data-r="1" class="${pref('ktf-read','0')==='1'?'on':''}">On</button><button type="button" data-r="0" class="${pref('ktf-read','0')==='1'?'':'on'}">Off</button></div></div></div>
+    </div>
+    <div class="dock"><div class="bar"><button class="btn alt" type="button" id="home">Back</button></div></div>`);
+  $('#home').addEventListener('click',home);
+  app.querySelectorAll('[data-r]').forEach(b=>b.addEventListener('click',()=>{setPref('ktf-read',b.dataset.r);aiSetup()}));
+  const rm=$('#rm');if(rm)rm.addEventListener('click',async()=>{try{await caches.delete('transformers-cache')}catch(e){}setPref('ktf-ai','');aiPipe=null;aiSetup()});
+  $('#dl').addEventListener('click',async()=>{
+    const b=$('#dl');if(!online()){$('#pgt').textContent='Connect to Wi-Fi to download.';return}
+    b.disabled=true;$('#pg').hidden=false;$('#pgt').textContent='Starting…';
+    try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+      await aiLoad((l,t)=>{const pc=Math.round(l/t*100);if(view!=='aisetup')return;$('#pgb').style.width=pc+'%';$('#pgt').textContent=`Downloading ${pc}% (${Math.round(l/1e6)} of ${Math.round(t/1e6)} MB)`});
+      if(view==='aisetup')$('#pgt').textContent='Testing on your phone…';
+      const c=document.createElement('canvas');c.width=c.height=64;c.getContext('2d').fillRect(0,0,64,64);
+      await aiClassify(await new Promise(r=>c.toBlob(r,'image/jpeg')));
+      setPref('ktf-ai','ready');if(view==='aisetup')aiSetup();
+    }catch(e){console.error(e);if(view==='aisetup'){b.disabled=false;$('#pgt').textContent='The download didn\'t finish. Check your connection and try again.'}}
+  });
+}
+async function hintScreen(){
+  if(!photoBlob)return home();
+  view='hint';const url=URL.createObjectURL(photoBlob);
+  show(`<div class="wait"><div class="photo" style="cursor:default"><img src="${url}" alt=""></div><div class="spin"></div><h2>Thinking on your phone…</h2><p class="sub">No signal needed. The first try can take 10–20 seconds.</p></div>`);
+  try{const r=await aiClassify(photoBlob);if(view!=='hint')return;hint=r;
+    const famName={canine:'Dog family (fox, wolf, dog)',cat:'Cat family (lynx)',weasel:'Weasel family or small animal',hare:'Hare',bear:'Large, heavy animal',hoof:'Hoofed animal',bird:'Bird',web:'Webbed bird',none:'No clear track'}[r.fam[0]];
+    show(`<img class="hero" src="${url}" alt="" style="margin-bottom:12px">
+      <div class="card big"><div class="lbl">Offline photo hint</div><h3 style="font-size:32px">${esc(famName)}</h3>
+        <p class="sub" style="margin:4px 0 0">${r.none>.35?'The AI isn\'t sure it sees a track. Try a closer photo from straight above.':'A rough guess from the AI on your phone. Confirm with a few taps.'}</p></div>
+      <p class="section">Closest matches</p>
+      <div class="card facts">${r.list.slice(0,3).map(x=>`<div class="fact hintrow"><span class="gi">${trackArt(x.sp.n,false)}</span><div><b>${esc(x.sp.n)}</b>
+        <div class="bar2"><i style="width:${Math.max(6,Math.round(x.p/r.list[0].p*100))}%"></i></div></div></div>`).join('')}</div>
+      <div class="bar wrap"><button class="btn" type="button" id="conf">Confirm with a few taps</button>
+        ${online()?'<button class="btn alt" type="button" id="onl">Check online instead</button>':'<button class="btn alt" type="button" id="later">Save photo, check later</button>'}</div>
+      <div class="msg" id="msg" role="status"></div>
+      <div class="dock"><div class="bar"><button class="btn alt" type="button" id="home">New track</button></div></div>`);
+    $('#conf').addEventListener('click',()=>{a={};step=0;ask()});
+    const o=$('#onl');if(o)o.addEventListener('click',()=>photoId(photoBlob,''));
+    const lt=$('#later');if(lt)lt.addEventListener('click',saveForLater);
+    $('#home').addEventListener('click',()=>{clearPhoto();hint=null;home()});
+    speak(`Offline hint: ${famName}. Closest match ${r.list[0].sp.n}.`,true);
+  }catch(e){console.error(e);if(view==='hint')failed('The offline AI couldn\'t run. Open Offline AI on the home screen to set it up again.',photoBlob)}
+}
+const hintBonus=sp=>{if(!hint)return 0;const i=hint.list.findIndex(x=>x.sp.n===sp.n);return i<0?0:i===0?2.5:i===1?1.5:i===2?1:0};
+
+// ---------- 2. voice: speak your answers, hear the result ----------
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function speak(text,auto){
+  if(!('speechSynthesis' in window))return false;if(auto&&pref('ktf-read','0')!=='1')return false;
+  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.rate=.95;speechSynthesis.speak(u);return true}catch(e){return false}
+}
+function parseSpeech(t){
+  t=' '+t.toLowerCase().replace(/[^\w\s.'"-]/g,' ')+' ';const o={};
+  const num=x=>({one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,half:.5}[x]??parseFloat(x));
+  if(/hoof|hooves|split/.test(t))o.kind='hoof';else if(/bird|feather|webbed|\bweb\b|three toes|3 toes|owl|raven|ptarmigan/.test(t))o.kind='bird';else if(/paw|toes?|claw|pad/.test(t))o.kind='paw';
+  if(o.kind!=='bird'){if(/\b(four|4) toes?/.test(t)){o.toes='4';o.kind=o.kind||'paw'}if(/\b(five|5) toes?/.test(t)){o.toes='5';o.kind=o.kind||'paw'}}
+  if(o.kind==='bird'){if(/webbed|\bweb/.test(t))o.foot='web';else if(/fuzzy|feather|thick|fluffy/.test(t))o.foot='feather';else if(/two forward|2 forward|two back|owl/.test(t))o.foot='zygo';else if(/thin|skinny|three toes|3 toes/.test(t))o.foot='thin'}
+  const mi=t.match(/(\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|half)\s*(?:and a half\s*)?(inch|inches|in\b|")/),mc=t.match(/(\d+(?:\.\d+)?)\s*(cm|centimet)/);
+  let inch=mi?num(mi[1])+(/and a half/.test(mi[0])?.5:0):mc?parseFloat(mc[1])/2.54:0;
+  if(inch>0){o.size=inch<1?'xs':inch<2.5?'s':inch<4.5?'m':inch<7?'l':'xl'}
+  else if(/bigger than (my |a )?hand|huge|enormous|giant/.test(t))o.size='xl';else if(/whole hand|hand size|size of (my|a) hand|my hand/.test(t))o.size='l';
+  else if(/palm/.test(t))o.size='m';else if(/two fingers|finger|quarter size|size of a quarter/.test(t))o.size='s';else if(/smaller than a quarter|tiny|coin/.test(t))o.size='xs';
+  if(/straight|in a line|single line|one line/.test(t))o.pat='line';else if(/wander|all over|zig/.test(t))o.pat='wander';
+  else if(/pairs?|side by side/.test(t))o.pat=o.kind==='bird'?'hop':'pairs';else if(/groups? of (four|4)|fours/.test(t))o.pat='four';
+  else if(/hop/.test(t))o.pat=o.kind==='bird'?'hop':'four';else if(/waddl|wide/.test(t))o.pat='waddle';else if(/slid|tunnel|hole/.test(t))o.pat='slide';
+  else if(/herd|many animals|lots of|a bunch/.test(t))o.pat='herd';else if(/wing/.test(t))o.pat='wings';else if(/walk/.test(t)&&o.kind==='bird')o.pat='walk';
+  if(/town|house|road|street/.test(t))o.hab='town';else if(/beach|coast|sea ice|\bice\b|lagoon|shore/.test(t))o.hab='coast';else if(/willow|river|brush|bush/.test(t))o.hab='willow';
+  else if(/pond|creek|lake|water/.test(t))o.hab='water';else if(/hill|rock|mountain/.test(t))o.hab='hills';else if(/tundra|open/.test(t))o.hab='tundra';
+  if(o.kind==='hoof'&&o.pat&&!['line','herd'].includes(o.pat))delete o.pat;
+  if(o.kind==='bird'&&o.pat&&!['walk','hop','wings'].includes(o.pat))delete o.pat;
+  return o;
+}
+const LBL={kind:{paw:'Paws',hoof:'Hooves',bird:'Bird feet'},toes:{4:'4 toes',5:'5 toes'},foot:{thin:'Thin toes',feather:'Fuzzy toes',web:'Webbed',zygo:'2 forward, 2 back'},
+  size:{xs:'Smaller than a quarter',s:'Quarter to two fingers',m:'About my palm',l:'About my hand',xl:'Bigger than my hand'},
+  pat:{line:'Straight line',wander:'Wandering',pairs:'Pairs',four:'Groups of 4',waddle:'Waddling',slide:'Slides or tunnels',herd:'Many animals',walk:'Walking',hop:'Hopping',wings:'Wing marks'},
+  hab:{town:'Town',coast:'Beach or ice',tundra:'Open tundra',willow:'Willows or river',water:'Pond or creek',hills:'Hills'}};
+function voiceScreen(){
+  view='voice';let heard='',rec=null;
+  show(`<h2>Tell me what you see</h2><p class="sub">For example: <i>"four toes, about my palm, straight line, near the willows."</i></p>
+    <button type="button" class="micbig" id="mic" aria-label="Start listening">${FI.mic}</button>
+    <p class="sub" id="vst" style="text-align:center">Tap the microphone and speak.</p>
+    <div class="card big" id="heard" hidden><div class="lbl">I heard</div><p id="ht" style="margin:4px 0 8px"></p><div class="chips" id="hc"></div></div>
+    <div class="dock"><div class="bar"><button class="btn alt" type="button" id="home">Back</button><button class="btn" type="button" id="go" disabled>Show matches</button></div></div>`);
+  const showParsed=()=>{const o=parseSpeech(heard);$('#heard').hidden=!heard;$('#ht').textContent=`"${heard}"`;
+    $('#hc').innerHTML=Object.entries(o).map(([k,v])=>`<button type="button" class="on" disabled>${esc(LBL[k]&&LBL[k][v]||v)}</button>`).join('')||'<p class="sub" style="margin:0">I didn\'t catch any track details. Try again.</p>';
+    $('#go').disabled=!Object.keys(o).length;return o};
+  $('#mic').addEventListener('click',()=>{
+    if(rec){rec.stop();return}
+    try{rec=new SR();rec.lang='en-US';rec.interimResults=true;rec.continuous=false;rec.maxAlternatives=1}catch(e){$('#vst').textContent='Voice isn\'t available in this browser.';return}
+    $('#mic').classList.add('live');$('#vst').textContent='Listening…';
+    rec.onresult=ev=>{heard=Array.from(ev.results).map(r=>r[0].transcript).join(' ');showParsed()};
+    rec.onerror=ev=>{$('#vst').textContent=ev.error==='network'?'Voice needs signal on this phone. Use the taps instead.':ev.error==='not-allowed'?'Allow the microphone in your phone\'s settings to use voice.':'Didn\'t catch that. Tap and try again.'};
+    rec.onend=()=>{rec=null;const m=$('#mic');if(m)m.classList.remove('live');if(view==='voice'&&heard)$('#vst').textContent='Tap the microphone to add more, or show matches.'};
+    try{rec.start()}catch(e){rec=null;$('#mic').classList.remove('live')}
+  });
+  $('#go').addEventListener('click',()=>{a=parseSpeech(heard);flow=pathFor();step=flow.length-1;results()});
+  $('#home').addEventListener('click',home);
+}
+
+// ---------- 4. weather for track age (Open-Meteo, free, no key) ----------
+async function getWeather(force){
+  let wx=null;try{wx=JSON.parse(localStorage.getItem('ktf-wx')||'null')}catch(e){}
+  if(wx&&!force&&Date.now()-wx.t<60*60e3)return wx;
+  if(!online())return wx;
+  const f=lastFix||(gpsOn()?await Promise.race([getFix(),new Promise(r=>setTimeout(()=>r(null),6000))]):null);
+  const lat=f?f.lat:66.8983,lon=f?f.lon:-162.5967;
+  try{
+    const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=snowfall,wind_speed_10m,temperature_2m&past_days=4&forecast_days=1&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto`);
+    if(!r.ok)throw 0;const d=await r.json();const H=d.hourly;const off=(d.utc_offset_seconds||0)*1e3;
+    const nowLocal=Date.now()+off;const idx=H.time.map(x=>Date.parse(x+'Z')).filter(x=>x<=nowLocal).length-1;
+    if(idx<1)throw 0;
+    let ls=-1;for(let i=idx;i>=0;i--)if((H.snowfall[i]||0)>=0.1){ls=i;break}
+    const day=x=>Math.floor(x/864e5),dn=day(nowLocal);
+    let snow='old',snowTxt='No snow in the last 4 days';
+    if(ls>=0){const dd=dn-day(Date.parse(H.time[ls]+'Z'));snow=dd===0?'today':dd===1?'yday':dd<=3?'few':'old';
+      const hh=new Date(Date.parse(H.time[ls]+'Z')).getUTCHours();snowTxt=`Last snow: ${dd===0?'today':dd===1?'yesterday':dd+' days ago'}${dd<2?`, around ${((hh+11)%12)+1} ${hh<12?'AM':'PM'}`:''}`}
+    const from=Math.max(0,idx-23);const w=H.wind_speed_10m.slice(from,idx+1),tp=H.temperature_2m.slice(from,idx+1);
+    const wmax=Math.round(Math.max(...w)),tavg=Math.round(tp.reduce((s,x)=>s+x,0)/tp.length);
+    wx={t:Date.now(),place:f?'your location':'Kotzebue',snow,wind:wmax<8?'calm':wmax<20?'breezy':'strong',temp:tavg<0?'cold':tavg<20?'cool':tavg<=32?'mild':'thaw',
+      text:`${snowTxt}. Wind up to ${wmax} mph in the last day. About ${tavg}°F on average.`};
+    setPref('ktf-wx',JSON.stringify(wx));return wx;
+  }catch(e){return wx}
+}
+const agoTxt=t=>{const m=Math.round((Date.now()-t)/6e4);return m<60?`${m} min ago`:m<1440?`${Math.round(m/60)} h ago`:`${Math.round(m/1440)} days ago`};
+const wxAnswer=wx=>wx?` Recent weather (${wx.place}, checked ${agoTxt(wx.t)}): ${wx.text}`:'';
 
 // keep the free photo server awake while the app is open, so photo checks are quick
 addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')warm()});

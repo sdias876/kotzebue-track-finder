@@ -51,7 +51,7 @@ const MONTHS = ['January','February','March','April','May','June','July','August
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f]/g, ' ').slice(0, n);
 
 async function identify(body) {
-  const answers = clean(body.answers, 300) || 'none';
+  const answers = clean(body.answers, 700) || 'none';
   const month = MONTHS[+body.month] || MONTHS[new Date().getMonth()];
   const prompt =
 `You are an expert wildlife tracker and naturalist in Kotzebue, Alaska (Northwest Arctic coastal tundra, Kotzebue Sound, Baldwin Peninsula, Noatak and Kobuk rivers).
@@ -60,9 +60,11 @@ What the person tapped in the app (may be blank or rough): ${answers}.
 Size codes: xs under 1 in, s 1-2.5 in, m 2.5-4.5 in, l 4.5-7 in, xl over 7 in.
 It can be any mammal or bird, but strongly prefer species that really occur around Kotzebue in this month. Include people's dogs and snowmachine or human tracks if that is what it is.
 Be honest: if the photo does not clearly show a track, say so and use "Rough guess". Write for an adult reading on a phone on the trail: short, plain sentences.
+Size: look for something of known size next to the print (a glove, an adult hand, a bank card 3.4 in wide, a coin, a boot, a ruler). If one is there, estimate the length of the clearest print in inches and cm and say what you measured it against, and use that size to choose the animal. If nothing shows the scale, leave "size" empty and do not guess a size.
+If the answers include recent weather, use it with how the track edges look to judge the track's age.
 For "inupiaq", give the Iñupiaq name only if you are confident of it; otherwise leave it empty.
 Reply with JSON only, no other text:
-{"name":"common name","sure":"Pretty sure|Good guess|Rough guess","why":"what in the photo points to it, one sentence","also":"second most likely, or empty","inupiaq":"","about":"two sentences on what the animal is like","doing":"what it was probably doing, from the track, one sentence","age":"how old the track looks and why, one sentence","local":"where and when it is found around Kotzebue, one sentence","safety":"one sentence if there is any safety concern (bear, moose, wolf, thin ice, a fresh kill), else empty","fact":"one interesting fact","next":"one tip to get a surer answer, or empty"}`;
+{"name":"common name","sure":"Pretty sure|Good guess|Rough guess","why":"what in the photo points to it, one sentence","also":"second most likely, or empty","inupiaq":"","size":"e.g. about 2.5 in (6 cm), measured against your glove; or empty","about":"two sentences on what the animal is like","doing":"what it was probably doing, from the track, one sentence","age":"how old the track looks and why, one sentence","local":"where and when it is found around Kotzebue, one sentence","safety":"one sentence if there is any safety concern (bear, moose, wolf, thin ice, a fresh kill), else empty","fact":"one interesting fact","next":"one tip to get a surer answer, or empty"}`;
 
   let text;
   if (OKEY) text = await askOpenRouter(body.image, prompt);
@@ -73,7 +75,7 @@ Reply with JSON only, no other text:
   }
   const j = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
   const out = {};
-  for (const k of ['name','sure','why','also','inupiaq','about','doing','age','local','safety','fact','next']) out[k] = clean(j[k], 400);
+  for (const k of ['name','sure','why','also','inupiaq','size','about','doing','age','local','safety','fact','next']) out[k] = clean(j[k], 400);
   return out;
 }
 

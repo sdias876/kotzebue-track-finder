@@ -39,6 +39,10 @@ Server protections: access code check, 30 photo checks per hour per connection, 
 - Track age helper (track look, last snowfall, wind, temperature)
 - Log stored on the phone: localStorage (`ktf-log`) plus photos in IndexedDB (`ktf` / `photos`); GPS saved with each find; map of finds via Leaflet 1.9.4 + OpenStreetMap (needs signal)
 - Backup and export: CSV spreadsheet, full JSON backup with photos, restore
+- Offline photo hints: CLIP (`Xenova/clip-vit-base-patch32`, q8, ~150 MB) via Transformers.js 3.0.2 from jsdelivr, downloaded once from the Offline AI screen, stored in the browser's `transformers-cache`; hints add a small bonus to tap-question scores
+- Voice: Web Speech API turns spoken descriptions into answers (`parseSpeech`); read-aloud with speechSynthesis (auto read is a setting)
+- Weather: Open-Meteo (free, no key) for last snowfall, wind and temperature at the GPS spot or Kotzebue; fills the track age helper and is sent with photo checks; cached in `ktf-wx`
+- Photo server estimates print size from a glove, hand, card or coin in the photo (`size` field)
 - Offline: `sw.js` caches the app; bump the `CACHE` version in `sw.js` when changing files so phones pick up updates
 
 ## Design

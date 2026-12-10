@@ -1,5 +1,5 @@
 // Offline support: keep the app and its fonts on the phone.
-const CACHE = 'tracks-v6';
+const CACHE = 'tracks-v7';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -21,6 +21,8 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   // Never cache the photo server.
   if (url.hostname.includes('track-finder-api')) return;
+  // The offline AI model is stored by its own library cache; weather is kept by the app. Don't copy them here.
+  if (/huggingface\.co|hf\.co|xethub|open-meteo/.test(url.hostname) || e.request.headers.has('range')) return;
   // The page itself: get the newest version if signal answers within 3 seconds, else use the saved copy.
   if (e.request.mode === 'navigate') {
     e.respondWith((async () => {
